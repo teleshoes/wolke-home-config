@@ -5,6 +5,7 @@ use warnings;
 sub incrementRunCount();
 sub handleDisplayEventName($$$);
 
+sub nursery($$$$$);
 sub anim($$$$$);
 sub pyeconet($$$$$);
 sub pylitterbot($$$$$);
@@ -30,6 +31,7 @@ my $PYLITTERBOT_LOG_DIR = "$ENV{HOME}/.cache/logs/pylitterbot-monitor";
 
 my $DISPLAYS_ARR = [
   #NAME           DEV_NAME MARKUP_SUB     DEFAULT_LCD FRAMEBUF_CFG
+  ["nursery",     undef,  \&nursery,     "320x240",  [0, 100]],
   ["anim",        "bath1", \&anim,        "240x320",  [0, 50]],
   ["pyeconet",    "bath1", \&pyeconet,    "240x320",  [50, 100]],
   ["pylitterbot", "bed2",  \&pylitterbot, "320x240",  [0, 100]],
@@ -187,6 +189,53 @@ sub anim($$$$$){
   $markup = "[size=1][hspace=0][vspace=2]$markup";
 
   return $markup;
+}
+
+sub nursery($$$$$){
+  my ($w, $h, $isLandscape, $modeBtnCount, $runCount) = @_;
+
+  my $huckleberryInfo = readHuckleberry();
+
+  my $dateOut = `date '+%Y-%m-%d %I:%M:%S %p'`;
+  if($dateOut !~ /^(\d\d\d\d-\d\d-\d\d) (\d\d:\d\d:\d\d) (AM|PM)$/){
+    die "ERROR: could not parse date $dateOut\n";
+  }
+  my ($date, $time12, $ampm) = ($1, $2, $3);
+  my $time = "$time12$ampm";
+
+  my $lastFed = formatRelTimeHM($$huckleberryInfo{lastFeed});
+  my $lastPee = formatRelTimeHM($$huckleberryInfo{lastPee});
+  my $lastPoo = formatRelTimeHM($$huckleberryInfo{lastPoo});
+  my $lastPump = formatRelTimeHM($$huckleberryInfo{lastPump});
+
+  my $fedColor;
+  if($$huckleberryInfo{lastFeed} > 3*60*60){
+    $fedColor = "red";
+  }else{
+    $fedColor = "white";
+  }
+
+  my $pumpColor;
+  if($$huckleberryInfo{lastPump} > 3*60*60){
+    $pumpColor = "red";
+  }else{
+    $pumpColor = "white";
+  }
+
+  my $fontSize = 5;
+  my $tinySpace = "[size=1]  [size=$fontSize]";
+  my $fmt = ""
+    . "[size=3]"
+    . "$time   [color=aqua]_,_  [n]"
+    . "    Andy!  @(^_^)@[n]"
+    . "[size=$fontSize]"
+    . "[color=yellow]Fed [color=$fedColor]"  . $tinySpace . $lastFed  . "[n]"
+    . "[color=yellow]Pee [color=white]"      . $tinySpace . $lastPee  . "[n]"
+    . "[color=yellow]Poo [color=white]"      . $tinySpace . $lastPoo  . "[n]"
+    . "[color=yellow]Pump[color=$pumpColor]" . $tinySpace . $lastPump . "[n]"
+  ;
+
+  return $fmt;
 }
 
 sub pyeconet($$$$$){
