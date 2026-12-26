@@ -15,6 +15,7 @@ sub readPyeconet();
 sub readPylitterbot();
 
 sub getLastHuckleberryTime($@);
+sub formatRelTimeHM($);
 sub calculateFramebuf($$$$);
 sub readDevInfoCache($);
 sub writeDevInfoCache($$);
@@ -331,10 +332,15 @@ sub house($$$$$){
   my ($date, $time12, $ampm) = ($1, $2, $3);
   my $time = "$time12$ampm";
 
-  my $animSpaceLine1 = '[color=white]' . trimPadR(16, " fed  $$huckleberryInfo{lastFeed}");
-  my $animSpaceLine2 = '[color=white]' . trimPadR(16, " pee  $$huckleberryInfo{lastPee}");
-  my $animSpaceLine3 = '[color=white]' . trimPadR(16, " poo  $$huckleberryInfo{lastPoo}");
-  my $animSpaceLine4 = '[color=white]' . trimPadR(16, " pump $$huckleberryInfo{lastPump}");
+  my $lastFed = formatRelTimeHM($$huckleberryInfo{lastFeed});
+  my $lastPee = formatRelTimeHM($$huckleberryInfo{lastPee});
+  my $lastPoo = formatRelTimeHM($$huckleberryInfo{lastPoo});
+  my $lastPump = formatRelTimeHM($$huckleberryInfo{lastPump});
+
+  my $animSpaceLine1 = '[color=white]' . trimPadR(16, " fed  $lastFed");
+  my $animSpaceLine2 = '[color=white]' . trimPadR(16, " pee  $lastPee");
+  my $animSpaceLine3 = '[color=white]' . trimPadR(16, " poo  $lastPoo");
+  my $animSpaceLine4 = '[color=white]' . trimPadR(16, " pump $lastPump");
 
   my $anim;
   if($tick){
@@ -383,11 +389,11 @@ sub readHuckleberry(){
   my @feeds = grep {/^(bottle|breast),/} @lines;
   @feeds = sort @feeds;
   return {
-    lastFeed   => getLastHuckleberryTime('^(?:bottle|breast)\s*,', @lines),
-    lastPump   => getLastHuckleberryTime('^pump\s*,', @lines),
-    lastPoo    => getLastHuckleberryTime('^diaper,[^,]*,[^,]*,(?:both|poo)', @lines),
-    lastPee    => getLastHuckleberryTime('^diaper,[^,]*,[^,]*,(?:both|pee)', @lines),
-    lastDiaper => getLastHuckleberryTime('^diaper,', @lines),
+    lastFeed   => getLastHuckleberryRelTimeS('^(?:bottle|breast)\s*,', @lines),
+    lastPump   => getLastHuckleberryRelTimeS('^pump\s*,', @lines),
+    lastPoo    => getLastHuckleberryRelTimeS('^diaper,[^,]*,[^,]*,(?:both|poo)', @lines),
+    lastPee    => getLastHuckleberryRelTimeS('^diaper,[^,]*,[^,]*,(?:both|pee)', @lines),
+    lastDiaper => getLastHuckleberryRelTimeS('^diaper,', @lines),
   };
 }
 
@@ -465,11 +471,11 @@ sub readPylitterbot(){
   };
 }
 
-sub getLastHuckleberryTime($@){
+sub getLastHuckleberryRelTimeS($@){
   my ($filterRegex, @entries) = @_;
   my @typeEntries = grep {/$filterRegex/} @entries;
   if(@typeEntries == 0){
-    return 'never';
+    return -1;
   }
 
   #ASSUME ACTIVITY SORTED OLDEST=>NEWEST
@@ -479,19 +485,27 @@ sub getLastHuckleberryTime($@){
   if($lastEntry =~ /^[^,]*,(\d+),/){
     $epoch = $1;
   }else{
-    return 'ERROR';
+    return -1;
   }
 
   my $diff = time - $epoch;
   $diff = 0-$diff if $diff < 0;
 
-  if($diff < 60){
-    return 'now';
-  }
+  return $diff;
+}
 
-  my $h = int($diff/60/60);
-  my $m = int($diff/60) % 60;
-  return sprintf("%2dh%02dm", $h, $m);
+sub formatRelTimeHM($){
+  my ($relTimeS) = @_;
+
+  if($relTimeS < 0){
+    return 'err';
+  }elsif($relTimeS < 60){
+    return 'now';
+  }else{
+    my $h = int($relTimeS/60/60);
+    my $m = int($relTimeS/60) % 60;
+    return sprintf("%2dh%02m", $h, $m);
+  }
 }
 
 sub calculateFramebuf($$$$){
