@@ -1,5 +1,6 @@
 #!/opt/huckleberry-venv/bin/python
 import asyncio
+from datetime import datetime, timedelta
 import aiohttp
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import subprocess
 from huckleberry_api import HuckleberryAPI
 
 SECRETS_FILE = str(Path.home()) + "/.secrets"
+CACHE_DIR = str(Path.home()) + "/.cache/huckleberry"
 
 async def main() -> None:
   email = getSecret("huckleberry.email")
@@ -24,6 +26,27 @@ async def main() -> None:
 
     user_doc = await api.get_user()
     child_uid = user_doc.childList[0].cid
+
+    diapers = await getEntries(api.list_diaper_intervals, child_uid)
+    feeds = await getEntries(api.list_feed_intervals, child_uid)
+    pumps = await getEntries(api.list_pump_intervals, child_uid)
+
+    Path(CACHE_DIR).mkdir(parents=True, exist_ok=True)
+    writeEntries(diapers, CACHE_DIR + "/raw-diapers")
+    writeEntries(feeds, CACHE_DIR + "/raw-feeds")
+    writeEntries(pumps, CACHE_DIR + "/raw-pumps")
+
+def writeEntries(entries, file):
+  with open(file, 'w', encoding='utf-8') as fh:
+    fh.writelines(map(lambda e: str(e)+"\n", entries))
+
+async def getEntries(listIntervalsFct, child_uid):
+  entries = await listIntervalsFct(
+    child_uid,
+    start_time=datetime.now() - timedelta(days=365*30),
+    end_time=datetime.now() + timedelta(days=1),
+  )
+  return sorted(entries, key=lambda e: e.start)
 
 def getSecret(key):
   return readProc(["gpg-conf-read", SECRETS_FILE, "--key="+key])
