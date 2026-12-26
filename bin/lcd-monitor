@@ -10,9 +10,11 @@ sub pyeconet($$$$$);
 sub pylitterbot($$$$$);
 sub house($$$$$);
 
+sub readHuckleberry();
 sub readPyeconet();
 sub readPylitterbot();
 
+sub getLastHuckleberryTime($@);
 sub calculateFramebuf($$$$);
 sub readDevInfoCache($);
 sub writeDevInfoCache($$);
@@ -20,6 +22,7 @@ sub parseDevInfo($);
 sub mtime($);
 
 my $DEV_INFO_CACHE_DIR = "$ENV{HOME}/.cache/pico-lcd-dev-info";
+my $HUCKLEBERRY_ACTIVITY_CACHE= "$ENV{HOME}/.cache/huckleberry/activity";
 my $PYECONET_LOG_DIR = "$ENV{HOME}/.cache/logs/pyeconet";
 my $PYLITTERBOT_LOG_DIR = "$ENV{HOME}/.cache/logs/pylitterbot-monitor";
 
@@ -373,6 +376,19 @@ sub readWeather(){
   }
 }
 
+sub readHuckleberry(){
+  my @lines = `cat $HUCKLEBERRY_ACTIVITY_CACHE`;
+  my @feeds = grep {/^(bottle|breast),/} @lines;
+  @feeds = sort @feeds;
+  return {
+    lastFeed   => getLastHuckleberryTime('^(?:bottle|breast)\s*,', @lines),
+    lastPump   => getLastHuckleberryTime('^pump\s*,', @lines),
+    lastPoo    => getLastHuckleberryTime('^diaper,[^,]*,[^,]*,(?:both|poo)', @lines),
+    lastPee    => getLastHuckleberryTime('^diaper,[^,]*,[^,]*,(?:both|pee)', @lines),
+    lastDiaper => getLastHuckleberryTime('^diaper,', @lines),
+  };
+}
+
 sub readPyeconet(){
   my @logFiles = sort {$b cmp $a} grep {-f $_} glob "$PYECONET_LOG_DIR/*.log";
   my $logFile = @logFiles > 0 ? $logFiles[0] : undef;
@@ -445,6 +461,35 @@ sub readPylitterbot(){
     litter   => $litter,
     waste    => $waste,
   };
+}
+
+sub getLastHuckleberryTime($@){
+  my ($filterRegex, @entries) = @_;
+  my @typeEntries = grep {/$filterRegex/} @entries;
+  if(@typeEntries == 0){
+    return 'never';
+  }
+
+  #ASSUME ACTIVITY SORTED OLDEST=>NEWEST
+  my $lastEntry = $typeEntries[-1];
+
+  my $epoch;
+  if($lastEntry =~ /^[^,]*,(\d+),/){
+    $epoch = $1;
+  }else{
+    return 'ERROR';
+  }
+
+  my $diff = time - $epoch;
+  $diff = 0-$diff if $diff < 0;
+
+  if($diff < 60){
+    return 'now';
+  }
+
+  my $h = int($diff/60/60);
+  my $m = int($diff/60) % 60;
+  return sprintf("%2dh%02dm", $h, $m);
 }
 
 sub calculateFramebuf($$$$){
