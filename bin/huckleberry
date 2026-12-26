@@ -36,9 +36,84 @@ async def main() -> None:
     writeEntries(feeds, CACHE_DIR + "/raw-feeds")
     writeEntries(pumps, CACHE_DIR + "/raw-pumps")
 
+    entries = []
+    for obj in pumps:
+      entries.append({'dtm': obj.start, 'obj': obj, 'type': 'pump', 'fmt': fmtPump(obj)})
+    for obj in feeds:
+      entries.append({'dtm': obj.start, 'obj': obj, 'type': 'feed', 'fmt': fmtFeed(obj)})
+    for obj in diapers:
+      entries.append({'dtm': obj.start, 'obj': obj, 'type': 'diaper', 'fmt': fmtDiaper(obj)})
+
+    entries = sorted(entries, key=lambda e: e['dtm'])
+    for e in entries:
+      print(e['fmt'])
+
+    with open(CACHE_DIR + "/activity", 'w') as fh:
+      for e in entries:
+        fh.write(e['fmt'] + "\n")
+
 def writeEntries(entries, file):
   with open(file, 'w', encoding='utf-8') as fh:
     fh.writelines(map(lambda e: str(e)+"\n", entries))
+
+def fmtPump(e):
+  fmt = (''
+    + 'pump  '
+    + ',' + fmtYMDHMS(e.start)
+    + ',' + f'{e.leftAmount+e.rightAmount:3.0f}mL'
+    + ',' + f'{e.leftAmount:.1f}/{e.rightAmount:.1f}'
+    + ',' + str(e.duration)
+    + ',' + str(e.notes)
+  )
+  return fmt
+
+def fmtFeed(e):
+  fmt = None
+  if e.mode == 'breast':
+    totalDur = float(0)
+    if e.leftDuration != None:
+      totalDur + e.leftDuration
+    if e.rightDuration != None:
+      totalDur + e.rightDuration
+    fmt = (''
+      + 'breast'
+      + ',' + fmtYMDHMS(e.start)
+      + ',' + f'{totalDur:f}'
+      + ',' + e.lastSide
+      + ',' + str(e.notes)
+    )
+  elif e.mode == 'bottle':
+    fmt = (''
+      + 'bottle'
+      + ',' + fmtYMDHMS(e.start)
+      + ',' + f'{e.amount:3.0f}mL'
+      + ',' + e.bottleType
+      + ',' + str(e.notes)
+    )
+  return fmt
+
+def fmtDiaper(e):
+  peeQuantity = None
+  pooQuantity = None
+  if e.quantity != None:
+    peeQuantity = e.quantity.pee
+    pooQuantity = e.quantity.poo
+
+  fmt = (''
+    + 'diaper'
+    + ',' + fmtYMDHMS(e.start)
+    + ',' + e.mode
+    + ',' + 'peeAmt=' + str(peeQuantity)
+    + ',' + 'pooAmt=' + str(pooQuantity)
+    + ',' + str(e.color)
+    + ',' + str(e.notes)
+    + ',' + str(e.consistency)
+    + ',' + str(e.diaperRash)
+  )
+  return fmt
+
+def fmtYMDHMS(epoch):
+  return datetime.fromtimestamp(epoch).strftime('%FT%T')
 
 async def getEntries(listIntervalsFct, child_uid):
   entries = await listIntervalsFct(
