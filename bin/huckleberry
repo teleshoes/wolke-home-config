@@ -1,0 +1,34 @@
+#!/opt/huckleberry-venv/bin/python
+import asyncio
+import aiohttp
+from pathlib import Path
+import subprocess
+
+from huckleberry_api import HuckleberryAPI
+
+SECRETS_FILE = str(Path.home()) + "/.secrets"
+
+async def main() -> None:
+  email = getSecret("huckleberry.email")
+  password = getSecret("huckleberry.password")
+
+  async with aiohttp.ClientSession() as websession:
+    api = HuckleberryAPI(
+      email=email,
+      password=password,
+      timezone="America/New_York",
+      websession=websession,
+    )
+
+    await api.authenticate()
+
+    user_doc = await api.get_user()
+    child_uid = user_doc.childList[0].cid
+
+def getSecret(key):
+  return readProc(["gpg-conf-read", SECRETS_FILE, "--key="+key])
+
+def readProc(cmd):
+  return subprocess.run(cmd, stdout=subprocess.PIPE).stdout.decode('utf-8').rstrip()
+
+asyncio.run(main())
